@@ -69,26 +69,26 @@ SOURCE_DIRS=("Makhtoot/App" "Makhtoot/AppShell")
 EXCLUDE_FILE_LINES=(
   # User-authored artwork / user-chosen color rendering — the value comes from
   # the user's own selection (D-117's color pipeline), not the design system.
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:383"   # text-color swatch renders the user's chosen color
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:416"   # highlight-color swatch renders the user's chosen color
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:599"   # color picker's own live preview color (the picker IS the raw-color surface)
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:751"   # favourites swatch renders user-saved colors
-  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:240"  # fill-color binding renders the user's chosen color
-  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:322"  # highlight display color renders the user's chosen color
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:391"   # text-color swatch renders the user's chosen color
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:424"   # highlight-color swatch renders the user's chosen color
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:610"   # color picker's own live preview color (the picker IS the raw-color surface)
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:762"   # favourites swatch renders user-saved colors
+  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:245"  # fill-color binding renders the user's chosen color
+  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:327"  # highlight display color renders the user's chosen color
 
   # `MKColorPickerSheet` and its subviews — these render the hue/saturation/
   # brightness/alpha wheel and gradients that ARE the picker UI. Sweeping every
   # possible raw color is the whole job here, so this is content, not chrome.
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:916"   # SB square hue backdrop
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:936"   # SB square thumb fill
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:979"   # hue strip thumb ring (white, universal picker convention)
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:982"   # hue strip thumb border swatch color
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:997"   # alpha strip's opaque reference color
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:1022"  # alpha strip thumb ring (white, universal picker convention)
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:929"   # SB square hue backdrop
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:949"   # SB square thumb fill
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:992"   # hue strip thumb ring (white, universal picker convention)
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:995"   # hue strip thumb border swatch color
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:1010"   # alpha strip's opaque reference color
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:1035"  # alpha strip thumb ring (white, universal picker convention)
 
   # Alpha-transparency checkerboard — a universal design-tool convention that
   # must read as "transparent" in every theme, not a themed surface.
-  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:1046"
+  "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:1059"
 
   # Badge over arbitrary user-authored artwork thumbnails (asset browser) —
   # contrast must hold against unpredictable image content, which no theme
