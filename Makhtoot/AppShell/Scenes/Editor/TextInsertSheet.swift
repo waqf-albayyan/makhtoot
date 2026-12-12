@@ -1,8 +1,11 @@
+import Combine
 import MKCanvas
 import MKDesignSystem
 import MKFonts
 import MKModel
+import MKTextEngine
 import SwiftUI
+import UIKit
 
 /// P2.1 insert-time text dialog ، REPLACES the old "add text field" flow
 /// (blank node inserted immediately, keyboard opens inline on canvas,
@@ -44,6 +47,11 @@ struct TextInsertSheet: View {
     /// text-entry path but never entered `.editText` mode, so that overlay
     /// accessory was never shown for newly-typed text).
     @State private var selection: TextSelection?
+    private enum DraftField: Hashable { case text, search, replacement }
+    @FocusState private var focusedField: DraftField?
+    @State private var isComposing = false
+    @State private var searchText = ""
+    @State private var replacementText = ""
     @State private var fontRef: MKFontRef = .systemFallback
     @State private var pointSize: Double
     @State private var lineHeightMultiple: Double = 1.2
@@ -76,6 +84,8 @@ struct TextInsertSheet: View {
             Form {
                 Section {
                     TextEditor(text: $text, selection: $selection)
+                        .focused($focusedField, equals: .text)
+                        .accessibilityLabel(textFieldLabel)
                         .frame(minHeight: 96)
                         .multilineTextAlignment(.trailing)
                         .environment(\.layoutDirection, .rightToLeft)
@@ -86,6 +96,12 @@ struct TextInsertSheet: View {
                     // `MKTashkeelInput.palette`/`.isValidBase(_:)` rather
                     // than a second, duplicated table/rule.
                     tashkeelRow
+                        .disabled(isComposing)
+                    tatweelButton
+                    digitMenu
+                    DisclosureGroup("بحث واستبدال في النص") {
+                        findAndReplace
+                    }
                 } header: {
                     Text(textFieldLabel)
                 } footer: {
@@ -120,13 +136,23 @@ struct TextInsertSheet: View {
             }
             .navigationTitle(titleLabel)
             .navigationBarTitleDisplayMode(.inline)
+            // TextSelection does not expose the IME's marked range. Keep
+            // native input in charge until composition is committed.
+            .onReceive(inputNotifications) { notification in
+                guard focusedField != nil else { return }
+                let input = notification.object as? any UITextInput
+                isComposing = notification.name != UITextView.textDidEndEditingNotification
+                    && notification.name != UITextField.textDidEndEditingNotification
+                    && input?.markedTextRange != nil
+            }
+            .onChange(of: focusedField) { isComposing = false }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(cancelLabel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(insertLabel) { insert() }
-                        .disabled(trimmedText.isEmpty)
+                        .disabled(trimmedText.isEmpty || isComposing)
                         .bold()
                 }
             }
@@ -213,65 +239,108 @@ struct TextInsertSheet: View {
         .pickerStyle(.segmented)
     }
 
+    // MARK: - Draft tools
+
+    private var inputNotifications: some Publisher<Notification, Never> {
+        Publishers.MergeMany([
+            UITextView.textDidChangeNotification, UITextView.textDidEndEditingNotification,
+            UITextField.textDidChangeNotification, UITextField.textDidEndEditingNotification
+        ].map { NotificationCenter.default.publisher(for: $0) })
+    }
+
+    private var canInsertTatweel: Bool {
+        !isComposing && MKJoiningAnalyzer.canInsertTatweel(in: text, selection: selectedRange)
+    }
+
+    private var tatweelButton: some View {
+        Button("إضافة تطويل") {
+            guard canInsertTatweel else { return }
+            insertAtCaret("\u{0640}")
+        }
+        .frame(minHeight: 44)
+        .disabled(!canInsertTatweel)
+        .accessibilityHint("ضع المؤشر بين حرفين متصلين دون فصل اللام عن الألف")
+    }
+
+    private var digitMenu: some View {
+        Menu("تحويل أرقام النص") {
+            Button("غربية \u{2066}0123\u{2069}") { convertDigits(to: .western) }
+            Button("عربية هندية \u{2066}٠١٢٣\u{2069}") { convertDigits(to: .arabicIndic) }
+            Button("فارسية \u{2066}۰۱۲۳\u{2069}") { convertDigits(to: .persian) }
+        }
+        .frame(minHeight: 44)
+        .disabled(text.isEmpty || isComposing)
+    }
+
+    private func convertDigits(to digits: MKTextDraft.Digits) {
+        guard !isComposing else { return }
+        let converted = MKTextDraft.convertDigits(in: text, to: digits)
+        guard !text.utf8.elementsEqual(converted.utf8) else { return }
+        text = converted
+        selection = TextSelection(insertionPoint: text.endIndex)
+    }
+
+    private var findAndReplace: some View {
+        let matches = MKTextDraft.LiteralSearch(in: text, for: searchText)
+        let canReplace = matches.canReplaceAll(with: replacementText)
+        return Group {
+            TextField("ابحث عن نص أو حركة", text: $searchText)
+                .focused($focusedField, equals: .search)
+                .frame(minHeight: 44)
+            TextField("النص البديل", text: $replacementText)
+                .focused($focusedField, equals: .replacement)
+                .frame(minHeight: 44)
+            Text("مطابقة حرفية تشمل الحركات. اترك النص البديل فارغًا لحذف المطابقات.")
+                .font(.footnote)
+                .foregroundStyle(theme.inkMuted)
+            if !searchText.isEmpty {
+                Text("عدد المطابقات \u{2066}\(matches.count)\u{2069}")
+                if matches.count > 0 && !canReplace {
+                    Text("النص الناتج طويل جدًا. اختصر النص البديل أو حدّد عبارة بحث أطول.")
+                        .foregroundStyle(theme.destructive)
+                }
+            }
+            Button("استبدال الكل في هذا النص") {
+                // Read the current bindings again to avoid applying a stale
+                // preview if the keyboard just committed another edit.
+                guard !isComposing else { return }
+                let current = MKTextDraft.LiteralSearch(in: text, for: searchText)
+                guard let changed = current.replacingAll(with: replacementText) else { return }
+                text = changed
+                selection = TextSelection(insertionPoint: text.endIndex)
+            }
+            .frame(minHeight: 44)
+            .disabled(!canReplace || isComposing)
+        }
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+    }
+
     // MARK: - Tashkeel palette (P6 cross-phase gap fix)
 
-    /// The current selection's LOWER bound (caret position for a plain
-    /// insertion point, or the start of a real selection) as a character
-    /// offset into `text`, or `nil` before the field has ever gained focus/
-    /// a tracked selection. Deliberately expressed as an `Int` OFFSET
-    /// rather than held as a raw `String.Index` across a later mutation
-    /// (`insertTashkeel(_:)` below performs a `text.replaceSubrange`) ،
-    /// `String.Index` values are only valid for the exact string state they
-    /// were derived from, and re-deriving a fresh index via
-    /// `text.index(startIndex, offsetBy:)` from a plain `Int` on each use
-    /// sidesteps that entirely, at the cost of an O(n) walk that is
-    /// irrelevant at this sheet's short-text scale.
-    private var caretLowerOffset: Int? {
-        guard let selection, case .selection(let range) = selection.indices else { return nil }
-        return text.distance(from: text.startIndex, to: range.lowerBound)
+    /// The sheet may receive a draft and its selection in separate updates.
+    /// Ignore stale offsets until both ends are valid character boundaries.
+    private var selectedRange: Range<String.Index>? {
+        guard let selection, case .selection(let range) = selection.indices,
+              range.lowerBound >= text.startIndex, range.upperBound <= text.endIndex,
+              let lower = range.lowerBound.samePosition(in: text),
+              let upper = range.upperBound.samePosition(in: text) else { return nil }
+        return lower..<upper
     }
 
-    /// Mirrors `MKTashkeelAccessoryRow`'s own "disabled when the caret has
-    /// no valid base" rule (`TextEditingOverlayView
-    /// .updateTashkeelAvailability()`), against THIS sheet's own
-    /// `String`-binding caret tracking instead of a `UITextView` selection.
     private var canInsertTashkeel: Bool {
-        guard let offset = caretLowerOffset, offset > 0 else { return false }
-        let previousCharacter = text[text.index(text.startIndex, offsetBy: offset - 1)]
-        return MKTashkeelInput.isValidBase(previousCharacter)
+        guard let start = selectedRange?.lowerBound, start > text.startIndex else { return false }
+        return MKTashkeelInput.isValidBase(text[text.index(before: start)])
     }
 
-    /// Inserts `mark.insertedText` at the tracked caret/selection (replacing
-    /// any real selection, matching `UITextView.replace(_:withText:)`'s own
-    /// semantics `TextEditingOverlayView.insertTashkeel(_:)` relies on), or
-    /// appends at the end when no selection has been tracked yet (the field
-    /// has never gained focus in this presentation) ، never a silent no-op,
-    /// matching every other button in this sheet.
-    ///
-    /// Caret repositioning is done by SUFFIX character count, not by adding
-    /// `mark.insertedText.count` to the old offset: a bare combining mark's
-    /// own `String` is one `Character` in isolation, but Swift re-segments
-    /// grapheme clusters across the insertion boundary ، inserted right
-    /// after a base letter, the mark MERGES into that base's existing
-    /// `Character` (e.g. "ب" + "\u{064E}" become the single grapheme "بَ"),
-    /// so the string's total `count` does not always grow by
-    /// `mark.insertedText.count`. Measuring "how many characters remain
-    /// AFTER the insertion point" before mutating, and subtracting that from
-    /// the new total count afterward, lands the caret correctly regardless
-    /// of how the boundary re-segments.
-    private func insertTashkeel(_ mark: MKTashkeelInput.Mark) {
-        guard let selection, case .selection(let range) = selection.indices else {
-            text.append(mark.insertedText)
-            return
-        }
+    /// Measure from the suffix because combining marks merge into their
+    /// base grapheme, whereas a tatweel adds a separate character.
+    private func insertAtCaret(_ insertion: String) {
+        guard !isComposing, let range = selectedRange else { return }
         let suffixCount = text.distance(from: range.upperBound, to: text.endIndex)
-        let lowerOffset = text.distance(from: text.startIndex, to: range.lowerBound)
-        let upperOffset = text.distance(from: text.startIndex, to: range.upperBound)
-        let lowerIndex = text.index(text.startIndex, offsetBy: lowerOffset)
-        let upperIndex = text.index(text.startIndex, offsetBy: upperOffset)
-        text.replaceSubrange(lowerIndex..<upperIndex, with: mark.insertedText)
+        text.replaceSubrange(range, with: insertion)
         let newOffset = max(0, text.count - suffixCount)
-        self.selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: newOffset))
+        selection = TextSelection(insertionPoint: text.index(text.startIndex, offsetBy: newOffset))
     }
 
     private var tashkeelRow: some View {
@@ -279,7 +348,7 @@ struct TextInsertSheet: View {
             HStack(spacing: theme.spacing.xs) {
                 ForEach(MKTashkeelInput.palette, id: \.insertedText) { mark in
                     Button {
-                        insertTashkeel(mark)
+                        insertAtCaret(mark.insertedText)
                     } label: {
                         Text(mark.symbol)
                             .font(.system(size: tashkeelGlyphSize))
