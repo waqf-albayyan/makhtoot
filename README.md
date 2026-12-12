@@ -8,6 +8,12 @@ Makhtoot is an Arabic typography editor for iPhone and iPad. Type a phrase such 
 
 The highlighted fatha is the only mark that moves in this illustration. [Editable example and illustration notes](examples/README.md)
 
+## Editing Arabic text
+
+In **إدراج نص**, place the caret inside a connected word to insert tatweel. Convert digits or expand **بحث واستبدال في النص** to replace exact text, including a single diacritic. These changes affect the draft until you insert it.
+
+Select a live or path text object and open the inspector to change paragraph direction or optional ligatures. Use **نسخ التنسيق** to copy the base typography, select the destination and choose **تطبيق التنسيق المنسوخ**. [Scope, font limitations and parity plan](docs/typography-1.3.md).
+
 ## What you can work on
 
 | Platform | What is in this repository |
