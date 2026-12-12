@@ -35,6 +35,12 @@ final class InsertTextCommitUITests: XCTestCase {
         app.launchArguments += ["-MKHasCompletedOnboarding", "YES", "-MKEditorTourCompleted", "YES"]
         app.launch()
 
+        // A previous test or a real user may have left an editor open.
+        // Return through Done so the restored project is preserved.
+        if app.buttons["إضافة عنصر"].waitForExistence(timeout: 4) {
+            app.navigationBars.buttons["تم"].tap()
+        }
+
         // Scoped to the navigation bar: `ProjectBrowserView` also renders a
         // plain empty-state "create your first project" CTA button with the
         // identical accessibility label elsewhere in the view hierarchy
@@ -111,5 +117,25 @@ final class InsertTextCommitUITests: XCTestCase {
         // ambiguously. `FontSettingsSheet.titleLabel` ("الخط والتنسيق")
         // scopes this to the sheet's own navigation bar specifically.
         app.navigationBars["الخط والتنسيق"].buttons["تم"].tap()
+    }
+
+    func testConvertDraftDigitsAndCancel() throws {
+        let app = launchIntoFreshProjectEditor()
+        app.buttons["إضافة عنصر"].tap()
+        app.buttons["حقل نص"].tap()
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("نص 123")
+        let menu = app.buttons["تحويل أرقام النص"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "فارسية")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        XCTAssertEqual(editor.value as? String, "نص ۱۲۳")
+        app.navigationBars["إدراج نص"].buttons["إلغاء"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["تراجع"].isEnabled)
     }
 }

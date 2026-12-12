@@ -263,12 +263,15 @@ struct TextInsertSheet: View {
     }
 
     private var digitMenu: some View {
-        Menu("تحويل أرقام النص") {
+        Menu {
             Button("غربية \u{2066}0123\u{2069}") { convertDigits(to: .western) }
             Button("عربية هندية \u{2066}٠١٢٣\u{2069}") { convertDigits(to: .arabicIndic) }
             Button("فارسية \u{2066}۰۱۲۳\u{2069}") { convertDigits(to: .persian) }
+        } label: {
+            Label("تحويل أرقام النص", systemImage: "number")
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
         }
-        .frame(minHeight: 44)
         .disabled(text.isEmpty || isComposing)
     }
 
