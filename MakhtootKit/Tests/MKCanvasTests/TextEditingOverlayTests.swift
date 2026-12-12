@@ -231,6 +231,22 @@ struct TextEditingOverlayViewTests {
         return (overlay, window)
     }
 
+    @Test func leftToRightDirectionAppliesToExistingAndTypedText() throws {
+        let session = try CanvasTestSupport.makeSession()
+        let text = "ABC سَلام ١٢"
+        let id = try session.addLiveText(at: .zero, text: text, style: MKTextStyle(baseDirection: .leftToRight))
+        let (overlay, window) = makeHostedOverlay()
+        defer { overlay.cancel(); window.isHidden = true }
+        overlay.begin(session: session, nodeID: id, initialText: text)
+        let view = overlay.textView
+        let existing = view.attributedText.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        let typed = view.typingAttributes[.paragraphStyle] as? NSParagraphStyle
+        #expect(existing?.baseWritingDirection == .leftToRight)
+        #expect(typed?.baseWritingDirection == .leftToRight)
+        #expect(view.semanticContentAttribute == .forceLeftToRight)
+        #expect(view.text == text)
+    }
+
     @Test func cancelOnTheRealViewRestoresOriginalTextInsteadOfSilentlyCommitting() throws {
         let (session, id) = try makeTextNodeSession()
         let undoCountBefore = session.document.undoStack.undo.count

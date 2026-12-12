@@ -444,19 +444,27 @@ public final class TextEditingOverlayView: UIView {
     public func begin(session: CanvasSession, nodeID: MKNodeID, initialText: String) {
         self.session = session
         controller.begin(session: session, nodeID: nodeID)
-        textView.text = initialText
-        // `UITextInput.baseWritingDirection(for:in:)` is a METHOD, not a
-        // settable property ، real API to force RTL base direction on a
-        // `UITextView` is `semanticContentAttribute` (drives the text
-        // input system's writing-direction resolution) plus
-        // `NSParagraphStyle.baseWritingDirection` in `typingAttributes`
-        // (so newly-typed runs inherit RTL, matching D-109's default).
-        textView.semanticContentAttribute = .forceRightToLeft
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.baseWritingDirection = .rightToLeft
-        paragraphStyle.alignment = .right
-        textView.typingAttributes = [.paragraphStyle: paragraphStyle]
-        textView.textAlignment = .right
+        let direction: MKBaseDirection
+        switch session.scene.node(id: nodeID) {
+        case .liveText(let node): direction = node.style.baseDirection
+        case .pathText(let node): direction = node.style.baseDirection
+        default: return
+        }
+        let isLTR = direction == .leftToRight
+        textView.semanticContentAttribute = isLTR ? .forceLeftToRight : .forceRightToLeft
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.baseWritingDirection = isLTR ? .leftToRight : .rightToLeft
+        paragraph.alignment = isLTR ? .left : .right
+        // Style both existing and newly typed text. Retain the point size
+        // configured by the editor and any existing legacy bidi override.
+        var attributes = textView.typingAttributes
+        attributes[.paragraphStyle] = paragraph
+        if let font = textView.font { attributes[.font] = font }
+        if direction == .rightToLeftOverride {
+            attributes[.writingDirection] = [NSWritingDirection.rightToLeft.rawValue | NSWritingDirectionFormatType.override.rawValue]
+        }
+        textView.attributedText = NSAttributedString(string: initialText, attributes: attributes)
+        textView.typingAttributes = attributes
         textView.becomeFirstResponder()
         updateTashkeelAvailability()
     }

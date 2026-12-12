@@ -17,6 +17,7 @@ struct InspectorPanelView: View {
     let fontRegistry: MKFontRegistry
 
     @State private var showFontBrowser = false
+    @State private var showTypographyError = false
     /// P5.6: `MKColorPickerSheet` (P5.1), aimed at the selected text
     /// node(s)' highlight color ، same Pattern B presentation as
     /// `showFontBrowser` above.
@@ -83,11 +84,7 @@ struct InspectorPanelView: View {
                         MKPanel(title: lineHeightLabel) {
                             MKInspectorField(label: lineHeightLabel, value: lineHeightBinding, displaysArabicIndicDigits: true)
                         }
-                        MKPanel(title: ligatureLabel) {
-                            Text(ligatureText)
-                                .mkTypeStyle(theme.typeRamp.style(for: .callout))
-                                .foregroundStyle(theme.ink)
-                        }
+                        typographyPanel
                         // P5.6 (Bug 11): this used to be a read-only
                         // circle + label ، no button, no picker, so a
                         // highlight color could be INSPECTED here but
@@ -309,17 +306,117 @@ struct InspectorPanelView: View {
 
     // MARK: - Text display helpers
 
-    private var ligatureText: String {
-        if case .uniform(let setting) = inspector.ligatureSettingValue {
-            switch setting {
-            case .standard: return "قياسي"
-            case .discretionaryOn: return "اختياري"
-            case .off: return "مُعطّل"
+    private var typographyPanel: some View {
+        let editable = inspector.canEditTypography
+        return MKPanel(title: "تنسيق النص الأساسي") {
+            typographyMenu("اتجاه الفقرة", value: inspector.baseDirectionValue,
+                           choices: [.rightToLeft, .leftToRight], title: directionTitle) {
+                try inspector.setBaseDirection($0)
             }
-        } else if case .mixed = inspector.ligatureSettingValue {
-            return "مُتعدد"
+            .disabled(!editable)
+            typographyMenu("الوصلات", value: inspector.ligatureSettingValue,
+                           choices: [.standard, .discretionaryOn, .off], title: ligatureTitle) {
+                try inspector.setLigatureSetting($0)
+            }
+            .disabled(!editable)
+            Text("تبقى الوصلات الضرورية دائمًا. تختلف الوصلات الاختيارية حسب الخط.")
+                .mkTypeStyle(theme.typeRamp.style(for: .footnote))
+                .foregroundStyle(theme.inkMuted)
+            Divider()
+            Button {
+                inspector.copyTypography()
+            } label: {
+                Label("نسخ التنسيق", systemImage: "doc.on.doc")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .disabled(!inspector.canCopyTypography)
+            if inspector.hasCopiedTypography {
+                Button {
+                    changeTypography { try inspector.applyTypography() }
+                } label: {
+                    Label("تطبيق التنسيق المنسوخ", systemImage: "paintbrush")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(!editable)
+            }
+            Text(typographyHint)
+                .mkTypeStyle(theme.typeRamp.style(for: .footnote))
+                .foregroundStyle(theme.inkMuted)
         }
-        return "-"
+        .tint(theme.primary)
+        .alert("تعذّر تعديل تنسيق النص", isPresented: $showTypographyError) {
+            Button("حسنًا", role: .cancel) {}
+        } message: {
+            Text("تحقّق من تحديد النص ثم أعد المحاولة.")
+        }
+    }
+
+    private var typographyHint: String {
+        if inspector.session.mode.isEditingText { return "اضغط على «تم» بعد الكتابة لتعديل التنسيق." }
+        if !inspector.canEditTypography { return "افتح قفل الطبقات المحددة ومجموعاتها لتعديل التنسيق." }
+        if !inspector.canCopyTypography { return "حدّد نصًا واحدًا للنسخ. يُطبّق التنسيق الأساسي على كل النصوص المحددة مع حفظ تنسيق المقاطع." }
+        return "ينقل النسخ تنسيق النص الأساسي فقط داخل هذا المشروع، مع حفظ الألوان وتنسيق المقاطع وتباعد أزواج الحروف."
+    }
+
+    private func typographyMenu<T: Hashable>(
+        _ label: String, value: InspectorModel.Value<T>, choices: [T],
+        title: @escaping (T) -> String, select: @escaping (T) throws -> Void
+    ) -> some View {
+        let current = if case .uniform(let setting) = value { title(setting) } else { "—" }
+        return Menu {
+            ForEach(choices, id: \.self) { choice in
+                let name = title(choice)
+                Button {
+                    changeTypography { try select(choice) }
+                } label: {
+                    if value == .uniform(choice) {
+                        Label(name, systemImage: "checkmark")
+                    } else {
+                        Text(name)
+                    }
+                }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
+                Text(label)
+                    .mkTypeStyle(theme.typeRamp.style(for: .footnote))
+                    .foregroundStyle(theme.inkMuted)
+                HStack {
+                    Text(current)
+                        .mkTypeStyle(theme.typeRamp.style(for: .callout))
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(value == .mixed ? "قيم مختلفة" : current))
+    }
+
+    private func changeTypography(_ edit: () throws -> Void) {
+        do {
+            try edit()
+            viewModel.refreshCanvasChrome()
+        } catch {
+            showTypographyError = true
+        }
+    }
+
+    private func directionTitle(_ direction: MKBaseDirection) -> String {
+        switch direction {
+        case .rightToLeft: "من اليمين إلى اليسار"
+        case .leftToRight: "من اليسار إلى اليمين"
+        case .rightToLeftOverride: "من اليمين إلى اليسار (إجباري)"
+        }
+    }
+
+    private func ligatureTitle(_ setting: MKLigatureSetting) -> String {
+        switch setting {
+        case .standard: "القياسية"
+        case .discretionaryOn: "القياسية والاختيارية"
+        case .off: "الضرورية فقط"
+        }
     }
 
     private var highlightDisplayColor: Color {
@@ -432,10 +529,6 @@ struct InspectorPanelView: View {
     private var lineHeightLabel: String {
         // Latin gloss: line height
         "ارتفاع السطر"
-    }
-    private var ligatureLabel: String {
-        // Latin gloss: ligatures
-        "الوصلات"
     }
     private var highlightLabel: String {
         // Latin gloss: highlight color

@@ -73,8 +73,8 @@ EXCLUDE_FILE_LINES=(
   "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:424"   # highlight-color swatch renders the user's chosen color
   "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:610"   # color picker's own live preview color (the picker IS the raw-color surface)
   "Makhtoot/AppShell/Scenes/Editor/FontSettingsSheet.swift:762"   # favourites swatch renders user-saved colors
-  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:245"  # fill-color binding renders the user's chosen color
-  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:327"  # highlight display color renders the user's chosen color
+  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:242"  # fill-color binding renders the user's chosen color
+  "Makhtoot/AppShell/Scenes/Editor/InspectorPanelView.swift:424"  # highlight display color renders the user's chosen color
 
   # `MKColorPickerSheet` and its subviews — these render the hue/saturation/
   # brightness/alpha wheel and gradients that ARE the picker UI. Sweeping every
