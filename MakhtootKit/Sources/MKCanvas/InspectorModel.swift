@@ -100,16 +100,20 @@ public final class InspectorModel {
 
     /// Text-style fields, populated only when every selected node is a
     /// `.liveText`/`.pathText` (task 11: "when a text object is selected").
-    public var textStyleValue: Value<MKTextStyle> {
-        let styles: [MKTextStyle] = session.selection.ids.compactMap { id in
+    private var selectedTextStyles: [MKTextStyle] {
+        let ids = session.selection.ids
+        let styles: [MKTextStyle] = ids.compactMap { id in
             switch session.scene.node(id: id) {
             case .liveText(let n): return n.style
             case .pathText(let n): return n.style
             default: return nil
             }
         }
-        guard styles.count == session.selection.ids.count, !styles.isEmpty else { return .empty }
-        return Self.aggregate(styles)
+        return styles.count == ids.count ? styles : []
+    }
+
+    public var textStyleValue: Value<MKTextStyle> {
+        Self.aggregate(selectedTextStyles)
     }
 
     /// The font ref of the selected text node(s). `.empty` when selection
@@ -613,15 +617,92 @@ public final class InspectorModel {
     }
 
     public var ligatureSettingValue: Value<MKLigatureSetting> {
-        let values: [MKLigatureSetting] = session.selection.ids.compactMap { id in
-            switch session.scene.node(id: id) {
-            case .liveText(let n): return n.style.ligatureSetting
-            case .pathText(let n): return n.style.ligatureSetting
-            default: return nil
+        Self.aggregate(selectedTextStyles.map(\.ligatureSetting))
+    }
+
+    public var baseDirectionValue: Value<MKBaseDirection> {
+        Self.aggregate(selectedTextStyles.map(\.baseDirection))
+    }
+
+    // A layers-panel selection may include a locked node or a child of a
+    // locked group. Refuse the whole batch when any target is ineligible.
+    // Keep inspector commands out of the typing overlay's undo bracket.
+    private var editableTextNodes: [MKNode] {
+        if case .editText = session.mode { return [] }
+        let ids = session.selection.ids
+        guard !ids.isEmpty else { return [] }
+        var targets: [MKNode] = []
+        func collect(_ nodes: [MKNode]) {
+            for node in nodes where !node.core.isLocked {
+                switch node {
+                case .group(let group): collect(group.children)
+                case .liveText, .pathText:
+                    if ids.contains(node.id) { targets.append(node) }
+                default: break
+                }
             }
         }
-        guard values.count == session.selection.ids.count, !values.isEmpty else { return .empty }
-        return Self.aggregate(values)
+        collect(session.scene.nodes)
+        return targets.count == ids.count ? targets : []
+    }
+
+    public var canEditTypography: Bool { !editableTextNodes.isEmpty }
+    public var canCopyTypography: Bool { session.selection.single != nil && canEditTypography }
+
+    public func setLigatureSetting(_ setting: MKLigatureSetting) throws {
+        try editTypography(label: "الوصلات") { $0.ligatureSetting = setting }
+    }
+
+    public func setBaseDirection(_ direction: MKBaseDirection) throws {
+        // An override forces even embedded Latin runs into RTL. Only
+        // ordinary paragraph directions are authorable in the inspector.
+        guard direction != .rightToLeftOverride else { return }
+        try editTypography(label: "اتجاه الفقرة") { $0.baseDirection = direction }
+    }
+
+    // One editor owns one InspectorModel. Keep this snapshot in memory
+    // across panel dismissals, without ever copying text to the pasteboard.
+    private var copiedTypography: MKTextStyle?
+    public var hasCopiedTypography: Bool { copiedTypography != nil }
+
+    public func copyTypography() {
+        guard canCopyTypography, case .uniform(var style) = textStyleValue else { return }
+        style.kerningOverrides = []
+        style.highlightColor = nil
+        if style.baseDirection == .rightToLeftOverride { style.baseDirection = .rightToLeft }
+        copiedTypography = style
+    }
+
+    public func applyTypography() throws {
+        guard let copiedTypography else { return }
+        try editTypography(label: "تطبيق تنسيق النص") { target in
+            var style = copiedTypography
+            style.kerningOverrides = target.kerningOverrides
+            style.highlightColor = target.highlightColor
+            if target.baseDirection == .rightToLeftOverride {
+                style.baseDirection = .rightToLeftOverride
+            }
+            target = style
+        }
+    }
+
+    private func editTypography(label: String, change: (inout MKTextStyle) -> Void) throws {
+        var replacements: [MKNodeID: MKNode] = [:]
+        for node in editableTextNodes {
+            switch node {
+            case .liveText(var text):
+                let original = text.style
+                change(&text.style)
+                if text.style != original { replacements[node.id] = .liveText(text) }
+            case .pathText(var text):
+                let original = text.style
+                change(&text.style)
+                if text.style != original { replacements[node.id] = .pathText(text) }
+            default: return
+            }
+        }
+        guard !replacements.isEmpty else { return }
+        try session.perform(MKReplaceNodesCommand(newNodes: replacements, label: label))
     }
 
     private func applyStyle(_ mutate: (inout MKStyle) -> Void) {

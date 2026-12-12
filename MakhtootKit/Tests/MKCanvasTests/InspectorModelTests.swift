@@ -8,6 +8,150 @@ import Testing
 @MainActor
 @Suite("InspectorModel")
 struct InspectorModelTests {
+    @Test func directionAndLigaturesEditMixedTextIndependentlyAndUndoOnceEach() throws {
+        let session = try CanvasTestSupport.makeSession()
+        let inspector = InspectorModel(session: session)
+        let live = try session.addLiveText(at: .zero, text: "ABC لا ١٢", style: MKTextStyle(
+            ligatureSetting: .off, baseDirection: .leftToRight))
+        session.enterBrowseMode()
+        let path = try PathTextFixture.addLineNode(to: session, engine: FakePathTextEngine()).nodeID
+        session.setSelection([live, path])
+        let original = session.scene
+        let before = session.document.undoStack.undo.count
+        #expect(inspector.baseDirectionValue == .mixed)
+        #expect(inspector.ligatureSettingValue == .mixed)
+
+        try inspector.setLigatureSetting(.discretionaryOn)
+        #expect(inspector.ligatureSettingValue == .uniform(.discretionaryOn))
+        #expect(inspector.baseDirectionValue == .mixed)
+        try inspector.setBaseDirection(.leftToRight)
+        #expect(inspector.baseDirectionValue == .uniform(.leftToRight))
+        try inspector.setBaseDirection(.leftToRight)
+        #expect(session.document.undoStack.undo.count == before + 2)
+        try session.undo()
+        #expect(inspector.baseDirectionValue == .mixed)
+        #expect(inspector.ligatureSettingValue == .uniform(.discretionaryOn))
+        try session.undo()
+        #expect(session.scene == original)
+        try session.redo()
+        try session.redo()
+        #expect(inspector.baseDirectionValue == .uniform(.leftToRight))
+    }
+
+    @Test func clipboardCopiesOnlyBaseTypographyAndKeepsTheWholeDestinationOtherwise() throws {
+        let session = try CanvasTestSupport.makeSession()
+        let inspector = InspectorModel(session: session)
+        let style = MKTextStyle(
+            font: .system(postScriptName: "GeezaPro"), pointSize: 52,
+            kerningOverrides: [.init(clusterPairIndex: 0, value: 4)],
+            tracking: 3, baselineShift: 2, lineHeightMultiple: 1.5,
+            ligatureSetting: .discretionaryOn, baseDirection: .leftToRight,
+            isBold: true, isItalic: true, isUnderline: true, isStrikethrough: true,
+            highlightColor: .white)
+        let source = try session.addLiveText(at: .zero, text: "مَصدر", style: style)
+        session.enterBrowseMode()
+        let live = try session.addLiveText(at: CGPoint(x: 4, y: 8), text: "بِسْم ABC")
+        session.enterBrowseMode()
+        var path = MKPathTextNode(
+            core: MKNodeCore(name: "مسار", opacity: 0.6),
+            text: MKSourceText(string: "ABC سَلام", styleRuns: [
+                MKStyleRun(utf16Start: 0, utf16Length: 3, style: MKTextStyle(pointSize: 19))
+            ]),
+            style: MKTextStyle(kerningOverrides: [.init(clusterPairIndex: 1, value: -2)],
+                               highlightColor: MKSolidColor(r: 1, g: 0, b: 0, a: 1)),
+            path: MKBezierPathData(segments: [
+                MKBezierSegment(start: .zero, c1: .zero, c2: CGPoint(x: 80, y: 40), end: CGPoint(x: 120, y: 0))
+            ], isClosed: false),
+            layout: MKPathLayoutOptions(startOffset: 7, side: .below),
+            glyphOffsets: [.init(codepoints: [0x41], occurrenceOrdinal: 0): .init(offset: CGPoint(x: 1, y: 2), rotation: 0.2)])
+        try session.perform(MKInsertNodeCommand(node: .pathText(path)))
+        let original = session.scene
+        let before = session.document.undoStack.undo.count
+        session.setSelection([source])
+        inspector.copyTypography()
+        #expect(inspector.hasCopiedTypography)
+        #expect(!InspectorModel(session: session).hasCopiedTypography)
+        session.setSelection([live, path.core.id])
+        #expect(!inspector.canCopyTypography)
+        inspector.copyTypography() // Reject an ambiguous source without losing the previous copy.
+        try inspector.applyTypography()
+        try inspector.applyTypography() // An identical style must not add an undo step.
+        #expect(session.document.undoStack.undo.count == before + 1)
+        #expect(session.scene.node(id: source) == original.node(id: source))
+        var expected = style
+        expected.kerningOverrides = path.style.kerningOverrides
+        expected.highlightColor = path.style.highlightColor
+        path.style = expected
+        #expect(session.scene.node(id: path.core.id) == .pathText(path))
+        guard case .liveText(var expectedLive) = original.node(id: live) else {
+            Issue.record("Missing live text fixture")
+            return
+        }
+        expected.kerningOverrides = []
+        expected.highlightColor = nil
+        expectedLive.style = expected
+        #expect(session.scene.node(id: live) == .liveText(expectedLive))
+        try session.undo()
+        #expect(session.scene == original)
+    }
+
+    @Test func legacyOverrideIsPreservedButCannotBeCreatedOrCopied() throws {
+        let session = try CanvasTestSupport.makeSession()
+        let inspector = InspectorModel(session: session)
+        let forced = try session.addLiveText(at: .zero, style: MKTextStyle(pointSize: 72, baseDirection: .rightToLeftOverride))
+        session.enterBrowseMode()
+        try inspector.setLigatureSetting(.off)
+        #expect(inspector.baseDirectionValue == .uniform(.rightToLeftOverride))
+        inspector.copyTypography()
+        try session.addLiveText(at: .zero, style: MKTextStyle(baseDirection: .leftToRight))
+        session.enterBrowseMode()
+        try inspector.applyTypography()
+        try inspector.setBaseDirection(.rightToLeftOverride)
+        #expect(inspector.baseDirectionValue == .uniform(.rightToLeft))
+        #expect(inspector.pointSizeValue == .uniform(72))
+        try inspector.setBaseDirection(.leftToRight)
+        inspector.copyTypography()
+        session.setSelection([forced])
+        try inspector.applyTypography()
+        #expect(inspector.baseDirectionValue == .uniform(.rightToLeftOverride))
+        try inspector.setBaseDirection(.rightToLeft)
+        #expect(inspector.baseDirectionValue == .uniform(.rightToLeft))
+    }
+
+    @Test func refusesPartialEditsForLockedLayersGroupsAndNonTextSelections() throws {
+        let session = try CanvasTestSupport.makeSession()
+        let inspector = InspectorModel(session: session)
+        let a = try session.addLiveText(at: .zero, style: MKTextStyle(pointSize: 60))
+        session.enterBrowseMode()
+        inspector.copyTypography()
+        let b = try session.addLiveText(at: .zero)
+        session.enterBrowseMode()
+        let shape = try CanvasTestSupport.addShapeNode(to: session, position: .zero)
+        func verifyRefusal() throws {
+            let original = session.scene
+            let before = session.document.undoStack.undo.count
+            #expect(!inspector.canEditTypography)
+            #expect(!inspector.canCopyTypography)
+            try inspector.setBaseDirection(.leftToRight)
+            try inspector.setLigatureSetting(.off)
+            try inspector.applyTypography()
+            #expect(session.scene == original)
+            #expect(session.document.undoStack.undo.count == before)
+        }
+        session.setSelection([a, shape])
+        try verifyRefusal()
+        try session.setLocked(true, for: b)
+        session.setSelectionFromLayersPanel([a, b])
+        try verifyRefusal()
+        try session.setLocked(false, for: b)
+        session.setSelection([b, shape])
+        let groupID = try session.group()
+        let group = try #require(groupID)
+        try session.setLocked(true, for: group)
+        session.setSelectionFromLayersPanel([b])
+        try verifyRefusal()
+    }
+
     @Test func emptySelectionReadsEmptyEverywhere() throws {
         let session = try CanvasTestSupport.makeSession()
         let inspector = InspectorModel(session: session)
