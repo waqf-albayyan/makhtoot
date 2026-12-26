@@ -10,12 +10,7 @@ package net.binjamshid.makhtoot.mk.fonts
 // MKFonts' Swift source draws on three Foundation/CoreText types with no
 // direct Kotlin equivalent:
 //
-// - `URLSession` (`MKCatalogManifestFetchService.session`,
-//   `MKFontDownloader.session`) — D-304's carve-out names OkHttp as the
-//   Android HTTP substitute, but `:mk-fonts/build.gradle.kts` does not yet
-//   depend on it (only Agent 1.1 may add that edge — `ANDROID_SPINE.md`
-//   §3.2/§4 ground rule (c)). Filed as a `CONTRACT_CHANGES.md` request
-//   rather than silently added to the Gradle file.
+// - `URLSession` maps to the module's OkHttp session under D-304.
 // - `Bundle` (`MKFontsResources.bundle`, `MKBundledFontIndex.bundle`,
 //   `MKLicensingDataSource.bundle`) — Android's real analogue (D-316) is
 //   `android.content.res.AssetManager`, obtained from a `Context` this
@@ -29,14 +24,14 @@ package net.binjamshid.makhtoot.mk.fonts
 //   render-side attributed-text type even if one existed); stays a
 //   `:mk-fonts`-local placeholder until that design decision is made.
 
-/**
- * Placeholder for the Foundation `URLSession` `MKCatalogManifestFetchService`
- * and `MKFontDownloader` use to fetch premium font catalog manifests/files
- * on iOS. Android's real type (D-304) is expected to wrap
- * `okhttp3.OkHttpClient`, once `:mk-fonts/build.gradle.kts` depends on it
- * (pending `CONTRACT_CHANGES.md` request, Batch 1.4-repair2).
- */
-class MkPlatformHttpSession internal constructor()
+/** Shared HTTP client for the catalog and font download adapters. */
+class MkPlatformHttpSession internal constructor() {
+    internal val client: okhttp3.OkHttpClient get() = sharedClient
+
+    private companion object {
+        val sharedClient by lazy { okhttp3.OkHttpClient() }
+    }
+}
 
 /**
  * Placeholder for the Foundation `Bundle` `MKFontsResources`/

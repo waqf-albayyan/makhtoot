@@ -28,4 +28,5 @@ dependencies {
     implementation(project(":mk-persistence"))
     implementation(project(":mk-native"))
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
 }
