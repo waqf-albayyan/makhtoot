@@ -21,6 +21,8 @@ Review non-runtime files when preparing a source distribution. The vendor trees 
 
 ## Android build tooling and resolved dependencies
 
+- The Android fonts module uses [OkHttp 4.12.0](https://github.com/square/okhttp/tree/parent-4.12.0) under the [Apache License 2.0](https://github.com/square/okhttp/blob/parent-4.12.0/LICENSE.txt). Preserve the applicable notices when redistributing the library.
+
 - The checked-in [Gradle Wrapper JAR](android/gradle/wrapper/gradle-wrapper.jar) has an Apache-2.0 declaration in `META-INF/MANIFEST.MF` and the license text in `META-INF/LICENSE`. The [wrapper configuration](android/gradle/wrapper/gradle-wrapper.properties) pins the Gradle distribution to 8.11.1. The JAR is used by the build tooling.
 - The [Gradle version catalog](android/gradle/libs.versions.toml) lists direct dependency versions and entries available for later use. The [app module](android/app/build.gradle.kts), the library module build files, and [convention plugins](android/build-logic/convention/) determine which entries are used. Review resolved runtime and transitive artifacts for each release variant and preserve their applicable license texts, notices, and terms.
 
