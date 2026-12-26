@@ -38,12 +38,12 @@ The app scheme runs `MakhtootUITests`. To run a package suite against iOS, open 
 
 Open the `android/` directory in Android Studio, or use a shell with JDK 17, the Android SDK command-line tools and SDK Platform 36. Set `JAVA_HOME` to your JDK 17 and `ANDROID_HOME` to your SDK, or set `sdk.dir` in `android/local.properties` for SDK discovery. For the native module, install NDK `28.2.13676358` and CMake `3.22.1` through SDK Manager. The checked-in wrapper uses Gradle 8.11.1. The project's minimum Android API level is 29. [Version catalog](../android/gradle/libs.versions.toml) · [Gradle wrapper](../android/gradle/wrapper/gradle-wrapper.properties) · [SDK settings](../android/build-logic/convention/src/main/kotlin/ConfigureKotlinAndroid.kt)
 
-Run from `android/`. The `-D` option overrides the checkout's machine-specific Gradle JDK path. The wrapper and Gradle dependencies may need network access on first use. [Gradle properties](../android/gradle.properties)
+Run from `android/`. Use JDK 17 for Gradle in Android Studio as well as in the shell. The wrapper and Gradle dependencies may need network access on first use. [Gradle properties](../android/gradle.properties)
 
 ```sh
 cd android
-./gradlew -Dorg.gradle.java.home="$JAVA_HOME" help
-./gradlew -Dorg.gradle.java.home="$JAVA_HOME" projects
+./gradlew help
+./gradlew projects
 ```
 
 ### Focused Kotlin check
@@ -51,14 +51,14 @@ cd android
 Run the foundation module's local JVM smoke test from `android/`. It checks serialization and exercises an unported API's placeholder behavior. It needs no emulator.
 
 ```sh
-./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :mk-foundation:testDebugUnitTest \
+./gradlew :mk-foundation:testDebugUnitTest \
   --tests net.binjamshid.makhtoot.mk.foundation.MkFoundationStubTest
 ```
 
 From the same directory, use the following command to investigate APK assembly. The port still contains unimplemented code and the manifest has no launcher activity. The recorded full debug build encountered compile failures. [Android manifest](../android/app/src/main/AndroidManifest.xml) · [Android build record](../android/docs/impl-log/BATCH-1.4-repair.md) · [JVM test source](../android/mk-foundation/src/test/kotlin/net/binjamshid/makhtoot/mk/foundation/MkFoundationStubTest.kt)
 
 ```sh
-./gradlew -Dorg.gradle.java.home="$JAVA_HOME" :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
 ## Accounts and hosted services
